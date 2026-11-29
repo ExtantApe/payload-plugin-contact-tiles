@@ -12,6 +12,16 @@ Contact tiles for Payload: a routed contact page with a search box that autocomp
 - **Routes live on the server.** The browser sends a topic id and nothing else decides where mail goes. An unknown id is refused. Group addresses are never in the page, the topics endpoint, or an error message.
 - **Nothing stored.** No collection, no copy of the message. The email is the only record, in the group's inbox. Your server logs may still show an email adapter's error, which can include the visitor's address.
 
+## On its own, and with others
+
+**On its own:** Contact Tiles needs only Payload, plus React if you use its `ContactTiles` component. It doesn't depend on any other plugin.
+
+**Needs:** Payload `^3.80.0` as a peer dependency, with React `^18.0.0 || ^19.0.0` optional. No other EXTANT APE plugin is required.
+
+**Works with:** no other plugin is wired to it.
+
+**Color Theory:** none yet. The tiles use their own `--ct-*` variables with fixed defaults, and they don't fall back to Color Theory's `--palette-*` tokens. Your site can set the `--ct-*` variables itself, to `var(--palette-primary)` and the like.
+
 ## Install
 
 ```sh
