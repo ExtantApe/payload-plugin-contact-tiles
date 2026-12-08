@@ -2,7 +2,7 @@
 
 Contact tiles for Payload: a routed contact page with a search box that autocompletes topics and synonyms, quick tiles, and one short form. The server emails the topic's group address, with the sender as reply-to, and never sends an address to the browser.
 
-**Status:** 0.2.0 (0.1.0 is on npm). 124 tests pass: the server flow with a stubbed email adapter and made-up addresses (routing, refusals, rate limits that fail closed, header injection, the honeypot, the optional human check hook) and the React component in jsdom (combobox keys and ARIA attributes, tiles, the form, and the server-rendered no-JS markup). Nothing has run on a real site, no real email has been sent, and the component hasn't been checked with a real screen reader, in a phone browser, or with a contrast tool. The CSS colors are chosen to meet WCAG AA but that hasn't been measured.
+**Status:** 0.2.0, on npm. 124 tests pass: the server flow with a stubbed email adapter and made-up addresses (routing, refusals, rate limits that fail closed, header injection, the honeypot, the optional human check hook) and the React component in jsdom (combobox keys and ARIA attributes, tiles, the form, and the server-rendered no-JS markup). Nothing has run on a real site, no real email has been sent, and the component hasn't been checked with a real screen reader, in a phone browser, or with a contrast tool. The CSS colors are chosen to meet WCAG AA but that hasn't been measured.
 
 ## What it does
 
@@ -28,22 +28,32 @@ Contact tiles for Payload: a routed contact page with a search box that autocomp
 npm install @extantape/payload-plugin-contact-tiles
 ```
 
-Not published yet, so for now install from a local checkout. It needs Payload 3 (`^3.80`), Node 22 or later, and a configured email adapter. React 18 or 19 is only needed for the component.
+It needs Payload 3 (`^3.80`), Node 22 or later, and a configured email adapter. React 18 or 19 is only needed for the component.
+
+Keep the options in a file of their own, so the config and the contact page can both import them. Only import it from server code, because it holds the addresses.
 
 ```ts
+// contactOptions.ts
+import type { ContactPluginOptions } from '@extantape/payload-plugin-contact-tiles'
+
+export const contactOptions: ContactPluginOptions = {
+  topics: [
+    { id: 'orders', label: 'Order question', synonyms: ['refund', 'shipping'], hint: 'Where is my kit?', to: 'orders@example.com' },
+    { id: 'sponsors', label: 'Sponsor us', synonyms: ['donate'], to: 'sponsors@example.com' },
+    { id: 'other', label: 'Something else', to: 'help@example.com' },
+  ],
+  tiles: [{ topic: 'orders' }, { topic: 'sponsors' }, { topic: 'other' }],
+}
+```
+
+```ts
+// payload.config.ts
+import { buildConfig } from 'payload'
 import { contactTilesPlugin } from '@extantape/payload-plugin-contact-tiles'
+import { contactOptions } from './contactOptions'
 
 export default buildConfig({
-  plugins: [
-    contactTilesPlugin({
-      topics: [
-        { id: 'orders', label: 'Order question', synonyms: ['refund', 'shipping'], hint: 'Where is my kit?', to: 'orders@example.com' },
-        { id: 'sponsors', label: 'Sponsor us', synonyms: ['donate'], to: 'sponsors@example.com' },
-        { id: 'other', label: 'Something else', to: 'help@example.com' },
-      ],
-      tiles: [{ topic: 'orders' }, { topic: 'sponsors' }, { topic: 'other' }],
-    }),
-  ],
+  plugins: [contactTilesPlugin(contactOptions)],
 })
 ```
 
@@ -53,12 +63,13 @@ The page, as a client component fed by a server component:
 // app/contact/page.tsx (server)
 import { publicConfig, resolveOptions } from '@extantape/payload-plugin-contact-tiles'
 import { ContactTiles } from '@extantape/payload-plugin-contact-tiles/react'
+import { contactOptions } from '../../contactOptions'
 
 const options = resolveOptions(contactOptions) // the same object you gave the plugin
 export default async function Page({ searchParams }) {
   const { topic, sent, error } = await searchParams
   const c = publicConfig(options)
-  return <ContactTiles topics={c.topics} tiles={c.tiles} action={`/api${c.path}`} honeypotField={c.honeypotField} initialTopic={topic} status={sent ? 'sent' : error} pageHref="/contact" />
+  return <ContactTiles topics={c.topics} tiles={c.tiles} action={`/api${c.path}`} honeypotField={c.honeypotField} maxMessage={c.maxMessage} initialTopic={topic} status={sent ? 'sent' : error} pageHref="/contact" />
 }
 ```
 
