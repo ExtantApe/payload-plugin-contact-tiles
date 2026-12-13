@@ -1,7 +1,7 @@
-import type { Config } from 'payload'
+import type { Config, PayloadRequest } from 'payload'
 import { describe, expect, it } from 'vitest'
 
-import { contactTilesPlugin, memoryLimiter, publicConfig, resultAnchor, searchTopics, toPublic } from '../src/index.js'
+import { contactEndpoints, contactTilesPlugin, memoryLimiter, publicConfig, resultAnchor, searchTopics, toPublic } from '../src/index.js'
 import { MAX_QUERY, MAX_WORDS } from '../src/topics.js'
 import { good, make, topics } from './helpers.js'
 
@@ -531,5 +531,151 @@ describe('smart topic search', () => {
     const t0 = performance.now()
     searchTopics(Array.from({ length: 200 }, (_, i) => ({ id: `t${i}`, label: `Topic number ${i}` })), big)
     expect(performance.now() - t0).toBeLessThan(200)
+  })
+})
+
+describe('request guard boundaries', () => {
+  it.each([
+    ['an empty label', { topics: [{ ...topics[0]!, label: ' ' }] }],
+    ['a recipient without an at sign', { topics: [{ ...topics[0]!, to: 'orders' }] }],
+    ['a backslash in the redirect', { redirectTo: '/help\\contact' }],
+    ['a line break in the redirect', { redirectTo: '/help\ncontact' }],
+    ['an endpoint path without a slash', { path: 'contact' }],
+  ])('refuses %s at start-up', (_name, options) => {
+    expect(() => make(options)).toThrow(/Contact tiles/)
+  })
+
+  it('refuses a clash on just the topics endpoint at a custom path', () => {
+    const endpoints = [{ method: 'get' as const, path: '/help/topics', handler: () => new Response() }]
+    expect(() => contactTilesPlugin({ topics, path: '/help' })({ endpoints } as unknown as Config)).toThrow(/GET \/help\/topics already exists/)
+  })
+
+  it('refuses a name that is empty after cleaning', async () => {
+    const { call, sent } = make()
+    const res = await call({ ...good, name: '<>"' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: { code: 'invalid' } })
+    expect(sent).toHaveLength(0)
+  })
+
+  it('removes commas, semicolons and backslashes from both name headers', async () => {
+    const { call, sent } = make()
+    expect((await call({ ...good, name: 'Made, Up;\\' })).status).toBe(200)
+    expect(sent[0]).toMatchObject({
+      replyTo: 'Made Up <made.up@example.org>',
+      subject: '[Contact] Order question: Made Up',
+    })
+  })
+
+  it('refuses a null character in the configured subject before sending', async () => {
+    const { call, sent } = make({ subjectPrefix: 'Contact\0' })
+    const res = await call(good)
+    expect(res.status).toBe(500)
+    expect(await res.json()).toMatchObject({ error: { code: 'error' } })
+    expect(sent).toHaveLength(0)
+  })
+
+  it.each([
+    [429, {}, false],
+    [413, { 'content-length': '65537' }, true],
+    [415, { 'content-type': 'multipart/form-data; boundary=x' }, true],
+  ])('returns %i without opening the body reader', async (status, headers, allowed) => {
+    const { o, payload, sent } = make({ rateLimit: () => allowed })
+    let opened = false
+    const req = {
+      headers: new Headers(headers as Record<string, string>),
+      payload,
+      body: { getReader: () => { opened = true; throw new Error('unexpected read') } },
+    } as unknown as PayloadRequest
+    const res = await contactEndpoints(o)[0]!.handler(req)
+    expect(res.status).toBe(status)
+    expect(opened).toBe(false)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('cancels an oversized body even when cancellation rejects', async () => {
+    const { o, payload, sent } = make()
+    let reads = 0
+    let canceled = false
+    const reader = {
+      read: async () => ({ done: ++reads > 2, value: new Uint8Array(32769) }),
+      cancel: async () => { canceled = true; throw new Error('cancel failed') },
+    }
+    const req = {
+      headers: new Headers(),
+      payload,
+      body: { getReader: () => reader },
+    } as unknown as PayloadRequest
+    const res = await contactEndpoints(o)[0]!.handler(req)
+    expect(res.status).toBe(413)
+    expect(reads).toBe(2)
+    expect(canceled).toBe(true)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('uses clientAddress instead of the configured proxy header', async () => {
+    const { call, sent } = make({
+      trustProxy: 'x-real-ip',
+      clientAddress: (req) => req.headers.get('x-test-address'),
+      limits: { address: 1, email: 99 },
+    })
+    const post = (ip: string, address: string) => call(good, { ip, headers: { 'x-test-address': address } })
+    expect((await post('203.0.113.1', '192.0.2.1')).status).toBe(200)
+    expect((await post('203.0.113.2', '192.0.2.1')).status).toBe(429)
+    expect((await post('203.0.113.1', '192.0.2.2')).status).toBe(200)
+    expect(sent).toHaveLength(2)
+  })
+
+  it('skips the human check for the honeypot and runs it before field validation', async () => {
+    let checks = 0
+    const { call, sent } = make({ verifyHuman: () => (++checks, false) })
+    expect(await (await call({ ...good, website: 'bot' })).json()).toEqual({ ok: true })
+    expect(checks).toBe(0)
+    const res = await call({ ...good, email: 'bad' })
+    expect(res.status).toBe(400)
+    expect(await res.json()).toMatchObject({ error: { code: 'human' } })
+    expect(checks).toBe(1)
+    expect(sent).toHaveLength(0)
+  })
+
+  it('does not cache topics, JSON submissions or form redirects', async () => {
+    const { call, topicsReq } = make()
+    for (const res of [await topicsReq(), await call(good), await call({ ...good, email: 'bad' }), await call(good, { form: true })]) {
+      expect(res.headers.get('cache-control')).toBe('no-store')
+    }
+  })
+})
+
+describe('documented options', () => {
+  it('keeps tile order and overrides, with a default of six topics', () => {
+    const many = Array.from({ length: 7 }, (_, i) => ({ ...topics[0]!, id: `topic-${i}` }))
+    expect(publicConfig(make({ topics: many }).o).tiles.map((tile) => tile.topic)).toEqual(many.slice(0, 6).map((topic) => topic.id))
+    const tiles = [{ topic: 'press', label: 'Media', hint: 'For reporters' }, { topic: 'orders' }]
+    expect(publicConfig(make({ tiles }).o).tiles).toEqual([tiles[0], { topic: 'orders', label: 'Order question', hint: 'Where is my kit?' }])
+  })
+
+  it('uses the custom subject prefix and enforces the custom message limit', async () => {
+    const { call, sent } = make({ subjectPrefix: 'Help desk', maxMessage: 5 })
+    expect((await call({ ...good, message: '123456' })).status).toBe(400)
+    expect(sent).toHaveLength(0)
+    expect((await call({ ...good, message: '12345' })).status).toBe(200)
+    expect(sent[0]!.subject).toBe('Help desk Order question: Made Up')
+  })
+
+  it('uses the default address and email quotas independently', async () => {
+    const { call, sent } = make({ trustProxy: false })
+    for (let i = 0; i < 3; i++) expect((await call(good)).status).toBe(200)
+    expect((await call(good)).status).toBe(429)
+    expect((await call({ ...good, email: 'other@example.org' })).status).toBe(200)
+    expect((await call({ ...good, email: 'third@example.org' })).status).toBe(429)
+    expect(sent).toHaveLength(4)
+  })
+
+  it('passes the configured window to the shared store', async () => {
+    const windows: number[] = []
+    const store = { hit: async (_key: string, windowMs: number) => (windows.push(windowMs), { count: 1 }) }
+    const { call } = make({ rateLimit: { store }, windowMinutes: 2 })
+    expect((await call(good)).status).toBe(200)
+    expect(windows).toEqual([120000, 120000])
   })
 })

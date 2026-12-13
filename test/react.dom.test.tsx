@@ -275,3 +275,33 @@ describe('human check slot', () => {
     expect(renderToString(<ContactTiles {...props} status="human" />)).toContain('confirm you are a person')
   })
 })
+
+describe('search and form boundaries', () => {
+  it('finds a topic from its squashed label in the search box', async () => {
+    const user = userEvent.setup()
+    render(<ContactTiles {...props} />)
+    const box = await screen.findByRole('combobox')
+    await user.type(box, 'pressorpodcast')
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Press or podcast', 'Something else'])
+  })
+
+  it('keeps the chosen topic and entered fields when sending fails', async () => {
+    const user = userEvent.setup()
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"error":{"code":"busy"}}', { status: 429 })))
+    render(<ContactTiles {...props} />)
+    const tile = await screen.findByRole('button', { name: /Order question/ })
+    const name = screen.getByLabelText('Your name')
+    const email = screen.getByLabelText('Your email')
+    const message = screen.getByLabelText('Your message')
+    await user.click(tile)
+    await user.type(name, 'Made Up')
+    await user.type(email, 'made.up@example.org')
+    await user.type(message, 'Please help with my order.')
+    await user.click(screen.getByRole('button', { name: 'Send message' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Too many tries')
+    expect(tile).toHaveAttribute('aria-pressed', 'true')
+    expect(name).toHaveValue('Made Up')
+    expect(email).toHaveValue('made.up@example.org')
+    expect(message).toHaveValue('Please help with my order.')
+  })
+})
