@@ -8,6 +8,7 @@
 - Validate `verifyHuman`, `rateLimit`, `trustProxy`, `clientAddress` and `subjectPrefix` at startup.
 - Return 503 when a shared rate-limit store fails to answer within five seconds and clear the timer when the store settles.
 - Refuse Unicode format characters and blank fillers in the name, email and configured subject prefix.
+- A name may hold the zero-width joiner and non-joiner so Persian and Indian names are accepted. The email still refuses them.
 
 ## 0.2.0 (2026-11-24)
 

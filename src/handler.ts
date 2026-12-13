@@ -14,6 +14,8 @@ export class ContactError extends Error {
 
 const CRLF = /[\r\n\u2028\u2029\0]/
 export const unsafeHeaderCharacters = /[\u0000-\u0008\u000A\u000D-\u001F\u007F-\u009F\u2028\u2029\p{Cf}\u034F\u115F\u1160\u2800\u3164\uFFA0]/u
+// A name may hold the zero-width joiner and non-joiner: written Persian, Hindi and other scripts need them. The email may not.
+export const unsafeNameCharacters = new RegExp(`(?![\\u200C\\u200D])${unsafeHeaderCharacters.source}`, 'u')
 export const emailEdgeWhitespaceControls = /[\t\f\v]/
 export const EMAIL = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/
 
@@ -100,7 +102,7 @@ export async function submitContact(o: ResolvedContact, req: PayloadRequest, inp
   const rawName = text(raw.name)
   const rawEmail = text(raw.email)
   const headerError = () => new ContactError('invalid', 'Name and email can’t contain line breaks.', 400)
-  if (unsafeHeaderCharacters.test(rawName) || unsafeHeaderCharacters.test(rawEmail) || emailEdgeWhitespaceControls.test(rawName)) {
+  if (unsafeNameCharacters.test(rawName) || unsafeHeaderCharacters.test(rawEmail) || emailEdgeWhitespaceControls.test(rawName)) {
     throw headerError()
   }
   const name = rawName.trim()

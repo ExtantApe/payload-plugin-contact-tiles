@@ -159,6 +159,19 @@ describe('header injection', () => {
     })
   })
 
+  test.each(['نیک‌نام', 'क्‍ष'])('keeps a name %j that needs a zero-width joiner or non-joiner', async (name) => {
+    const { call, sent } = make()
+    expect((await call({ ...good, name })).status).toBe(200)
+    expect(sent[0]).toMatchObject({ replyTo: name + ' <' + good.email + '>' })
+  })
+
+  test.each(['‌', '‍'])('still refuses %j in the email', async (character) => {
+    const { call, sent } = make()
+    const email = good.email.slice(0, 2) + character + good.email.slice(2)
+    expect((await call({ ...good, email })).status).toBe(400)
+    expect(sent).toHaveLength(0)
+  })
+
   test.each(['أحمد علي', 'דוד כהן', '山田 花子', 'Alex 😊'])('keeps Unicode name %s in both mail headers', async (name) => {
     const { call, sent } = make()
     expect((await call({ ...good, name })).status).toBe(200)

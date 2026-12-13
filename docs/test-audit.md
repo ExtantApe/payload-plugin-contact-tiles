@@ -10,6 +10,7 @@
 - Adapter, verifier and unexpected request errors log a constructor name with a fixed description. Tests use adapter and verifier messages containing an email address.
 - Tests inspect the built-in limiter map for the hashed visitor key and confirm that a later request removes an expired entry. The search regression uses initials that ordinary word matching cannot find in a multi-word query. A one-letter query exercises word ranking, since a label's initials contain at least two letters and a single initial also starts a word. The successful-scroll test restores the prototype in a finally block.
 - Unicode header checks cover names and emails through `refuses Unicode format or filler character %j inside the value`. Allowed names are covered by `keeps accented name %s in both mail headers` and `keeps Unicode name %s in both mail headers`. Startup coverage includes `refuses a subject prefix with a Unicode format character %j at start-up` and `starts with subject prefix %s`.
+- Names with a zero-width joiner or non-joiner (Persian, Hindi) are accepted and the same characters stay refused in the email. Tests: `keeps a name %j that needs a zero-width joiner or non-joiner` and `still refuses %j in the email`.
 
 ## 2026-12-12: periodic audit (14 days)
 
