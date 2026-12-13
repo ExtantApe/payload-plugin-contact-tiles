@@ -547,7 +547,7 @@ describe('request guard boundaries', () => {
 
   it('refuses a clash on just the topics endpoint at a custom path', () => {
     const endpoints = [{ method: 'get' as const, path: '/help/topics', handler: () => new Response() }]
-    expect(() => contactTilesPlugin({ topics, path: '/help' })({ endpoints } as Config)).toThrow(/GET \/help\/topics already exists/)
+    expect(() => contactTilesPlugin({ topics, path: '/help' })({ endpoints } as unknown as Config)).toThrow(/GET \/help\/topics already exists/)
   })
 
   it('refuses a name that is empty after cleaning', async () => {
