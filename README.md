@@ -2,7 +2,7 @@
 
 Contact tiles for Payload: a routed contact page with a search box that autocompletes topics and synonyms, quick tiles, and one short form. The server emails the topic's group address, with the sender as reply-to, and never sends an address to the browser.
 
-**Status:** 0.2.0, on npm. 333 tests pass: the server flow with a stubbed email adapter and made-up addresses (routing, refusals, rate limits that fail closed, header injection, the honeypot, the optional human check hook) and the React component in jsdom (combobox keys and ARIA attributes, tiles, the form, and the server-rendered no-JS markup). Nothing has run on a real site, no real email has been sent, and the component hasn't been checked with a real screen reader, in a phone browser, or with a contrast tool. The CSS colors are chosen to meet WCAG AA but that hasn't been measured.
+**Status:** 0.2.0, on npm. 342 tests pass: the server flow with a stubbed email adapter and made-up addresses (routing, refusals, rate limits that fail closed, header injection, the honeypot, the optional human check hook) and the React component in jsdom (combobox keys and ARIA attributes, tiles, the form, and the server-rendered no-JS markup). Nothing has run on a real site, no real email has been sent, and the component hasn't been checked with a real screen reader, in a phone browser, or with a contrast tool. The fixed default colors were measured with a script on 2026-12-13 and every pair passes WCAG AA (the lowest is 4.84:1, a border on the tile). With Color Theory the colors come from its tokens, which it checks itself.
 
 ## What it does
 
@@ -20,7 +20,7 @@ Contact tiles for Payload: a routed contact page with a search box that autocomp
 
 **Works with:** no other plugin is wired to it.
 
-**Color Theory:** the tiles' `--ct-*` variables fall back to Color Theory's `--palette-*` tokens (text, surface, muted text, border, button and its text, sunken surface, error text), so they pick up the site's theme with nothing to configure. Without Color Theory they keep their fixed defaults, which meet WCAG AA. Your site can still set any `--ct-*` variable itself.
+**Color Theory:** the tiles' `--ct-*` variables fall back to Color Theory's `--palette-*` tokens (text, surface, muted text, button and its text, sunken surface, error text; field and tile borders use the muted text token, because the divider token is too faint for a field edge), so they pick up the site's theme with nothing to configure. Without Color Theory they keep their fixed defaults, which meet WCAG AA. Your site can still set any `--ct-*` variable itself, on the `.ct` element or a rule at least as specific; a value set on `:root` or `body` is overridden by the plugin's own.
 
 ## Install
 

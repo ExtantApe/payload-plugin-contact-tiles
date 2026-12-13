@@ -55,7 +55,7 @@ const defaultText = {
 
 /** Plain CSS with variables, so a site can retheme without overriding rules. Contrast defaults meet WCAG AA. */
 export const contactTilesCss = `
-.ct{--ct-fg:var(--palette-text,#1a1a1a);--ct-bg:var(--palette-surface,#fff);--ct-muted:var(--palette-text-muted,#4a4a4a);--ct-line:var(--palette-border,#6b6b6b);--ct-accent:var(--palette-button,#0b57d0);--ct-accent-fg:var(--palette-on-button,#fff);--ct-tile:var(--palette-surface-sunken,#f4f4f2);--ct-err:var(--palette-error-text,#b00020);font:inherit;color:var(--ct-fg);max-width:46rem;margin:0 auto}
+.ct{--ct-fg:var(--palette-text,#1a1a1a);--ct-bg:var(--palette-surface,#fff);--ct-muted:var(--palette-text-muted,#4a4a4a);--ct-line:var(--palette-text-muted,#6b6b6b);--ct-accent:var(--palette-button,#0b57d0);--ct-accent-fg:var(--palette-on-button,#fff);--ct-tile:var(--palette-surface-sunken,#f4f4f2);--ct-err:var(--palette-error-text,#b00020);font:inherit;color:var(--ct-fg);max-width:46rem;margin:0 auto}
 .ct *{box-sizing:border-box}
 .ct label,.ct legend{display:block;font-weight:600;margin:1.25rem 0 .4rem}
 .ct input,.ct select,.ct textarea{width:100%;font:inherit;font-size:1rem;padding:.8rem .9rem;border:2px solid var(--ct-line);border-radius:.5rem;background:var(--ct-bg);color:var(--ct-fg);min-height:3rem}

@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- **The tiles follow Color Theory's tokens.** Each `--ct-*` default is now `var(--palette-*, <old default>)`, so a site with Color Theory gets its colors, dark mode included, and a site without it sees no change. A `--ct-*` variable you set yourself still wins. Tested: a new test checks each mapping and that every old default is kept as the fallback. Not tested: the tokens' contrast in a real site's theme (Color Theory checks its own pairs).
+- **The tiles follow Color Theory's tokens.** Each `--ct-*` default is now `var(--palette-*, <old default>)`, so a site with Color Theory gets its colors, dark mode included, and a site without it sees no change. A `--ct-*` variable you set on the `.ct` element (or with a rule at least as specific) still wins. Field and tile borders follow `--palette-text-muted`, not `--palette-border`: the divider token measured about 1.5:1 against the page in every Color Theory preset, too faint for a field edge. Tested: a new test checks each mapping and that every old default is kept as the fallback. Not tested: the tokens' contrast in a real site's theme (Color Theory checks its own pairs).
 
 ## 0.2.1 (2026-12-12)
 

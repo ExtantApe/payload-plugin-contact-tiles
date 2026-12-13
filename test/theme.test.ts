@@ -7,7 +7,7 @@ const MAP: Record<string, [string, string]> = {
   '--ct-fg': ['--palette-text', '#1a1a1a'],
   '--ct-bg': ['--palette-surface', '#fff'],
   '--ct-muted': ['--palette-text-muted', '#4a4a4a'],
-  '--ct-line': ['--palette-border', '#6b6b6b'],
+  '--ct-line': ['--palette-text-muted', '#6b6b6b'],
   '--ct-accent': ['--palette-button', '#0b57d0'],
   '--ct-accent-fg': ['--palette-on-button', '#fff'],
   '--ct-tile': ['--palette-surface-sunken', '#f4f4f2'],

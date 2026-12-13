@@ -74,4 +74,6 @@ The tiles' colour variables now fall back to Color Theory's `--palette-*` tokens
 
 **Gap added:** `test/theme.test.ts` checks all eight mappings, that the old fixed default stays as the last fallback, and that no colour variable is a bare literal.
 
-**Skipped:** how the tokens look in a real theme. Color Theory checks the contrast of its own pairs, and the tiles' fixed defaults stay the fallback.
+**Review finding fixed:** the first mapping used the divider token for field borders, about 1.5:1 in every preset. They now use the muted text token, which is what Color Theory checks field borders with.
+
+**Skipped:** contrast of the mapped pairs in a real theme (the reviewer measured them against all seven presets; no test pins them), and which `--ct-*` rule wins in a browser.
