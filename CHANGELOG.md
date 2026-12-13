@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-12-12)
+
+**Security release: yes. Host action: check your options.** Setup now refuses a `verifyHuman` that is not a function (including `false`), a malformed `rateLimit`, `trustProxy`, `clientAddress` or `subjectPrefix`, so a host that passed odd values must fix them before upgrading.
 
 - Fixed input checks and logging problems found in a test audit.
 - Refuse line breaks, NUL, other control characters and invisible Unicode direction or spacing characters in the name or email before trimming.
