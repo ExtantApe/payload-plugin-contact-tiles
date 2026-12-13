@@ -33,11 +33,11 @@ export function memoryLimiter(limits: Record<RateKind, number>, windowMs: number
   }
 }
 
-/** Wraps a shared counter as a limiter. Keys are hashed. A count that isn't a number refuses; a throw propagates and refuses. */
+/** Wraps a shared counter as a limiter. Keys are hashed. Invalid counts and store failures refuse. */
 export function storeLimiter(store: RateStore, limits: Record<RateKind, number>, windowMs: number) {
   return async (kind: RateKind, key: string): Promise<boolean> => {
     const id = `${kind}:${createHash('sha256').update(key.toLowerCase()).digest('hex')}`
     const { count } = await store.hit(id, windowMs)
-    return typeof count === 'number' && Number.isFinite(count) && count <= limits[kind]
+    return Number.isSafeInteger(count) && count > 0 && count <= limits[kind]
   }
 }

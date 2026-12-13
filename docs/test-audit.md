@@ -1,5 +1,13 @@
 # Test audit
 
+## 2026-12-12: contact form hardening
+
+- Setup now checks the endpoint path, redirect target and topic recipient. The endpoint takes a site path only. The redirect can also include a query and a fragment. There is no plugin option for a sender address. The visitor email becomes the reply-to after request validation.
+- The name and email are checked for line separators before trimming. Ordinary surrounding spaces are still accepted. No-JS redirects retain the destination query and fragment and set the current result. A destination without a fragment uses the contact-result anchor.
+- Shared counters must return positive integers. Both quotas, the window in minutes, the key cap, the message cap and the verifier timeout are checked at setup. The message cap must support the five-character minimum, and the timeout must fit the runtime timer range.
+- Adapter, verifier and unexpected request errors log a constructor name with a fixed description. Tests use adapter and verifier messages containing an email address.
+- Tests inspect the built-in limiter map for the hashed visitor key and confirm that a later request removes an expired entry. The search regression uses initials that ordinary word matching cannot find in a multi-word query. A one-letter query exercises word ranking, since a label's initials contain at least two letters and a single initial also starts a word. The successful-scroll test restores the prototype in a finally block.
+
 ## 2026-12-12: periodic audit (14 days)
 
 - Promises: The README and decisions promise public topics and public form submission. Only deployed options set routes. One email goes to the configured group with the sender as reply-to. The plugin adds no storage or admin write path. Group routes stay out of public output. Bad input and unsafe options are refused. The address limit runs before reading. The honeypot looks like success. The optional human check runs before validation and fails closed. The limiter uses hashed keys and fails closed on bad replies. Requests with no trusted address share a quota. The component offers tiles, accessible search, one form, and a no-JS fallback. It reports results and keeps the entered fields on error. There are no payment or children's safety features. The changelog has no entries after November 24. The same-day 0.2.0 entry also covers search ranking and caps, result focus and anchors, and optional wording.
