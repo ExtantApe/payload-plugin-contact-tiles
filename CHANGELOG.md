@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **The tiles follow Color Theory's tokens.** Each `--ct-*` default is now `var(--palette-*, <old default>)`, so a site with Color Theory gets its colors, dark mode included, and a site without it sees no change. A `--ct-*` variable you set yourself still wins. Tested: a new test checks each mapping and that every old default is kept as the fallback. Not tested: the tokens' contrast in a real site's theme (Color Theory checks its own pairs).
+
 ## 0.2.1 (2026-12-12)
 
 **Security release: yes. Host action: check your options.** Setup now refuses a `verifyHuman` that is not a function (including `false`), a malformed `rateLimit`, `trustProxy`, `clientAddress` or `subjectPrefix`, so a host that passed odd values must fix them before upgrading.

@@ -67,3 +67,11 @@ Suite: 74 tests (`npx vitest run`): 58 server, 16 component (jsdom).
 - Covered: none yet.
 - Gaps added: none.
 - Gaps skipped (and why): none.
+
+## 2026-12-13: theme tokens
+
+The tiles' colour variables now fall back to Color Theory's `--palette-*` tokens.
+
+**Gap added:** `test/theme.test.ts` checks all eight mappings, that the old fixed default stays as the last fallback, and that no colour variable is a bare literal.
+
+**Skipped:** how the tokens look in a real theme. Color Theory checks the contrast of its own pairs, and the tiles' fixed defaults stay the fallback.

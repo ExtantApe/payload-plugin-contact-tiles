@@ -20,7 +20,7 @@ Contact tiles for Payload: a routed contact page with a search box that autocomp
 
 **Works with:** no other plugin is wired to it.
 
-**Color Theory:** none yet. The tiles use their own `--ct-*` variables with fixed defaults, and they don't fall back to Color Theory's `--palette-*` tokens. Your site can set the `--ct-*` variables itself, to `var(--palette-primary)` and the like.
+**Color Theory:** the tiles' `--ct-*` variables fall back to Color Theory's `--palette-*` tokens (text, surface, muted text, border, button and its text, sunken surface, error text), so they pick up the site's theme with nothing to configure. Without Color Theory they keep their fixed defaults, which meet WCAG AA. Your site can still set any `--ct-*` variable itself.
 
 ## Install
 
