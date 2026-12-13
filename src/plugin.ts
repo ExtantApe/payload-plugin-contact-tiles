@@ -1,6 +1,6 @@
 import type { Config, Endpoint, PayloadRequest, Plugin } from 'payload'
 
-import { ContactError, EMAIL, clientAddressFrom, errorConstructorName, submitContact } from './handler.js'
+import { ContactError, EMAIL, clientAddressFrom, emailEdgeWhitespaceControls, errorConstructorName, submitContact, unsafeHeaderCharacters } from './handler.js'
 import { memoryLimiter, storeLimiter } from './limit.js'
 import { resultAnchor } from './anchor.js'
 import { toPublic } from './topics.js'
@@ -109,8 +109,10 @@ export function resolveOptions(options: ContactPluginOptions): ResolvedContact {
   if (clientAddress !== undefined && typeof clientAddress !== 'function') {
     throw new Error('Contact tiles: `clientAddress` must be a function.')
   }
-  if (subjectPrefix !== undefined && (typeof subjectPrefix !== 'string' || /[\p{Cc}\u2028\u2029]/u.test(subjectPrefix))) {
-    throw new Error('Contact tiles: `subjectPrefix` must be a string without control characters or line breaks.')
+  if (subjectPrefix !== undefined && (
+    typeof subjectPrefix !== 'string' || unsafeHeaderCharacters.test(subjectPrefix) || emailEdgeWhitespaceControls.test(subjectPrefix)
+  )) {
+    throw new Error('Contact tiles: `subjectPrefix` must be a string without line breaks, control characters, Unicode format characters or blank fillers.')
   }
   const rateLimit = typeof rl === 'function' ? rl
     : rl ? storeLimiter(rl.store, limits, windowMs)

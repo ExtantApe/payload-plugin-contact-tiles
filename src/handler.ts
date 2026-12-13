@@ -13,8 +13,8 @@ export class ContactError extends Error {
 }
 
 const CRLF = /[\r\n\u2028\u2029\0]/
-const unsafeHeaderCharacters = /[\u0000-\u0008\u000A\u000D-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u
-const emailEdgeWhitespaceControls = /[\t\f\v]/
+export const unsafeHeaderCharacters = /[\u0000-\u0008\u000A\u000D-\u001F\u007F-\u009F\u2028\u2029\p{Cf}\u034F\u115F\u1160\u2800\u3164\uFFA0]/u
+export const emailEdgeWhitespaceControls = /[\t\f\v]/
 export const EMAIL = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/
 
 export const errorConstructorName = (error: unknown): string => {

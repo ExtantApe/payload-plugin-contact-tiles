@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import type { Config, PayloadRequest } from 'payload'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, test, vi } from 'vitest'
 
 import { contactEndpoints, contactTilesPlugin, memoryLimiter, publicConfig, resolveOptions, resultAnchor, searchTopics, toPublic, type ContactPluginOptions } from '../src/index.js'
 import { MAX_QUERY, MAX_WORDS } from '../src/topics.js'
@@ -115,6 +115,16 @@ describe('header injection', () => {
       }
     })
 
+    test.each([
+      '\u061C', '\u00AD', '\u034F', '\u180E', '\u206A', '\uFFF9', '\u{E0001}',
+      '\u{E0041}', '\u115F', '\u1160', '\u3164', '\uFFA0', '\u2800', '\u{1D173}',
+    ])('refuses Unicode format or filler character %j inside the value', async (character) => {
+      const { call, sent } = make()
+      const value = good[field].slice(0, 2) + character + good[field].slice(2)
+      expect((await call({ ...good, [field]: value })).status).toBe(400)
+      expect(sent).toHaveLength(0)
+    })
+
     it.each([
       '\u0001', '\u001B', '\u007F', '\u0085', '\u200B', '\u202E',
       '\u2060', '\u2066', '\uFEFF', '\t', '\f', '\v',
@@ -141,6 +151,15 @@ describe('header injection', () => {
   })
 
   it.each(['Zoë Müller', 'José'])('keeps accented name %s in both mail headers', async (name) => {
+    const { call, sent } = make()
+    expect((await call({ ...good, name })).status).toBe(200)
+    expect(sent[0]).toMatchObject({
+      replyTo: name + ' <' + good.email + '>',
+      subject: '[Contact] Order question: ' + name,
+    })
+  })
+
+  test.each(['أحمد علي', 'דוד כהן', '山田 花子', 'Alex 😊'])('keeps Unicode name %s in both mail headers', async (name) => {
     const { call, sent } = make()
     expect((await call({ ...good, name })).status).toBe(200)
     expect(sent[0]).toMatchObject({
@@ -380,6 +399,14 @@ describe('configuration', () => {
     ['subjectPrefix', 'Contact\t'], ['subjectPrefix', 'Contact\u0085'], ['subjectPrefix', 'Contact\u2028'],
   ])('refuses invalid %s option %j at start-up', (option, value) => {
     expect(() => make({ [option]: value })).toThrow(new RegExp('^Contact tiles: .' + option + '.'))
+  })
+
+  test.each(['Help\u202E desk', 'Help\u200B desk'])('refuses a subject prefix with a Unicode format character %j at start-up', (subjectPrefix) => {
+    expect(() => make({ subjectPrefix })).toThrow(/subjectPrefix/)
+  })
+
+  test.each(['Help desk', 'Équipe assistance'])('starts with subject prefix %s', (subjectPrefix) => {
+    expect(make({ subjectPrefix }).o.subjectPrefix).toBe(subjectPrefix)
   })
 
   it('starts with the documented callback, store, proxy and subject options', () => {
