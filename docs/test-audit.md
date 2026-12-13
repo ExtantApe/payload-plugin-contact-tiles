@@ -67,3 +67,13 @@ Suite: 74 tests (`npx vitest run`): 58 server, 16 component (jsdom).
 - Covered: none yet.
 - Gaps added: none.
 - Gaps skipped (and why): none.
+
+## 2026-12-13: theme tokens
+
+The tiles' colour variables now fall back to Color Theory's `--palette-*` tokens.
+
+**Gap added:** `test/theme.test.ts` checks all eight mappings, that the old fixed default stays as the last fallback, and that no colour variable is a bare literal.
+
+**Review finding fixed:** the first mapping used the divider token for field borders, about 1.5:1 in every preset. They now use the muted text token, which is what Color Theory checks field borders with.
+
+**Skipped:** contrast of the mapped pairs in a real theme (the reviewer measured them against all seven presets; no test pins them), and which `--ct-*` rule wins in a browser.
