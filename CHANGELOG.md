@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- Fixed input checks and logging problems found in a test audit.
+- Refuse line breaks, NUL, other control characters and invisible Unicode direction or spacing characters in the name or email before trimming.
+- Trim ordinary surrounding whitespace, including nonbreaking spaces. Tabs, form feeds and vertical tabs are also trimmed at the edges of the email and refused inside it.
+- Validate `verifyHuman`, `rateLimit`, `trustProxy`, `clientAddress` and `subjectPrefix` at startup.
+- Return 503 when a shared rate-limit store fails to answer within five seconds and clear the timer when the store settles.
+- Refuse Unicode format characters and blank fillers in the name, email and configured subject prefix.
+- A name may hold the zero-width joiner and non-joiner so Persian and Indian names are accepted. The email still refuses them.
+
 ## 0.2.0 (2026-11-24)
 
 - Search is smarter about spelling of the query. `searchTopics` ignores spaces and punctuation ("presspodcast", "press-podcast" and "Press podcast" all match), matches the first letters of the words of a label or synonym for a single token of 2 or more letters ("tp" finds Tabletop Playground; add "TTPG" as a synonym to find it by that), and ranks an exact match first, then a prefix of a label or synonym, then the existing tiers. A word only matches inside one word, never across two. Repeated words count once, and only the first 200 characters and 12 distinct words are searched (exported as `MAX_QUERY` and `MAX_WORDS`); the search box takes 200 characters. No fuzzy matching. The fallback stays last. Tested: 124 tests in all (98 server, 26 component; 11 new): squashed input, hyphens, accents, initials, exact before prefix, synonym-only hits, no match across words, repeated words, the length and word caps with a timing check on a 60,000-character query, non-matches and the fallback. Not tested: the component in a browser with the new matches.

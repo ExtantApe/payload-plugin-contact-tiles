@@ -191,14 +191,20 @@ describe('after a send, errors and new text', () => {
   it('moves focus to the sent message and scrolls to it', async () => {
     const user = userEvent.setup()
     const scroll = vi.fn()
-    Element.prototype.scrollIntoView = scroll
-    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"ok":true}', { status: 200 })))
-    render(<ContactTiles {...props} />)
-    await user.click(await screen.findByRole('button', { name: /Order question/ }))
-    await fill(user)
-    await user.click(screen.getByRole('button', { name: 'Send message' }))
-    await waitFor(() => expect(document.getElementById('contact-result')).toHaveFocus())
-    expect(scroll).toHaveBeenCalled()
+    const original = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollIntoView')
+    try {
+      Element.prototype.scrollIntoView = scroll
+      vi.stubGlobal('fetch', vi.fn(async () => new Response('{"ok":true}', { status: 200 })))
+      render(<ContactTiles {...props} />)
+      await user.click(await screen.findByRole('button', { name: /Order question/ }))
+      await fill(user)
+      await user.click(screen.getByRole('button', { name: 'Send message' }))
+      await waitFor(() => expect(document.getElementById('contact-result')).toHaveFocus())
+      expect(scroll).toHaveBeenCalled()
+    } finally {
+      if (original) Object.defineProperty(Element.prototype, 'scrollIntoView', original)
+      else Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+    }
   })
   it('moves focus to an error message too', async () => {
     const user = userEvent.setup()

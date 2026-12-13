@@ -13,7 +13,24 @@ export class ContactError extends Error {
 }
 
 const CRLF = /[\r\n\u2028\u2029\0]/
-const EMAIL = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/
+export const unsafeHeaderCharacters = /[\u0000-\u0008\u000A\u000D-\u001F\u007F-\u009F\u2028\u2029\p{Cf}\u034F\u115F\u1160\u2800\u3164\uFFA0]/u
+// A name may hold the zero-width joiner and non-joiner: written Persian, Hindi and other scripts need them. The email may not.
+export const unsafeNameCharacters = new RegExp(`(?![\\u200C\\u200D])${unsafeHeaderCharacters.source}`, 'u')
+export const emailEdgeWhitespaceControls = /[\t\f\v]/
+export const EMAIL = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/
+
+export const errorConstructorName = (error: unknown): string => {
+  try {
+    if (error instanceof Error) {
+      const name = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(error), 'constructor')?.value?.name
+      if (typeof name === 'string' && /^[a-zA-Z_$][\w$]{0,63}$/.test(name)) return name
+      return 'Error'
+    }
+  } catch {
+    // A thrown value can have a proxy or an unusual prototype.
+  }
+  return 'UnknownError'
+}
 
 /** The address from the one header the host says to trust. With `false` there is none, so no header can be faked. */
 export const clientAddressFrom =
@@ -35,7 +52,7 @@ const displayName = (name: string) => name.replace(/["\\<>,;]/g, '').replace(/\s
 export type Sent = { ok: true; delivered: boolean }
 
 /**
- * The whole flow, in this order: count the address, honeypot, validate (refusing line breaks), count the email,
+ * The whole flow, in this order: count the address, honeypot, validate the fields, count the email,
  * look the topic up by id, send. A limiter that breaks refuses. Nothing is stored.
  */
 export async function submitContact(o: ResolvedContact, req: PayloadRequest, input: Record<string, unknown> | (() => Promise<Record<string, unknown>>)): Promise<Sent> {
@@ -77,16 +94,23 @@ export async function submitContact(o: ResolvedContact, req: PayloadRequest, inp
         clearTimeout(timer)
       }
     } catch (err) {
-      req.payload.logger?.error?.({ err, msg: 'contact-tiles: the human check failed, so refused' })
+      req.payload.logger?.error?.({ errorName: errorConstructorName(err), msg: 'contact-tiles: the human check failed, so refused' })
     }
     if (!human) throw new ContactError('human', 'Please confirm you’re a person, then try again.', 400)
   }
 
-  const name = text(raw.name).trim()
-  const email = text(raw.email).trim()
+  const rawName = text(raw.name)
+  const rawEmail = text(raw.email)
+  const headerError = () => new ContactError('invalid', 'Name and email can’t contain line breaks.', 400)
+  if (unsafeNameCharacters.test(rawName) || unsafeHeaderCharacters.test(rawEmail) || emailEdgeWhitespaceControls.test(rawName)) {
+    throw headerError()
+  }
+  const name = rawName.trim()
+  const email = rawEmail.trim()
+  // Tabs, form feeds and vertical tabs are allowed only at the edges of the email.
+  if (emailEdgeWhitespaceControls.test(email)) throw headerError()
   const message = text(raw.message).trim()
   const topicId = text(raw.topic).trim()
-  if (CRLF.test(name) || CRLF.test(email)) throw new ContactError('invalid', 'Name and email can’t contain line breaks.', 400)
   if (!name || name.length > 100) throw new ContactError('invalid', 'Please give your name (up to 100 characters).', 400)
   if (!email || email.length > 254 || !EMAIL.test(email)) throw new ContactError('invalid', 'Please give a valid email address.', 400)
   if (message.length < 5 || message.length > o.maxMessage) throw new ContactError('invalid', `Please write a message of 5 to ${o.maxMessage} characters.`, 400)
@@ -109,7 +133,7 @@ export async function submitContact(o: ResolvedContact, req: PayloadRequest, inp
       text: `Topic: ${topic.label}\nFrom: ${safeName} <${email}>\n\n${message}\n`,
     })
   } catch (err) {
-    req.payload.logger?.error?.({ err, msg: 'contact-tiles: send failed' })
+    req.payload.logger?.error?.({ errorName: errorConstructorName(err), msg: 'contact-tiles: send failed' })
     throw new ContactError('error', 'Something went wrong. Please try again later.', 500)
   }
   return { ok: true, delivered: true }
