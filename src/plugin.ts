@@ -95,21 +95,40 @@ export function resolveOptions(options: ContactPluginOptions): ResolvedContact {
   const verifyTimeoutMs = wholeNumber('verifyTimeoutMs', options.verifyTimeoutMs ?? 10_000, 1, 2 ** 31 - 1)
   const maxMessage = wholeNumber('maxMessage', options.maxMessage ?? 5000, 5)
   const rl = options.rateLimit
-  const builtin = rl && typeof rl === 'object' ? storeLimiter(rl.store, limits, windowMs) : memoryLimiter(limits, windowMs, Date.now, maxKeys)
+  if (rl !== undefined && typeof rl !== 'function' &&
+    (typeof rl !== 'object' || rl === null || Array.isArray(rl) || typeof rl.store?.hit !== 'function')) {
+    throw new Error('Contact tiles: `rateLimit` must be a function or an object with a store.hit function.')
+  }
+  const { verifyHuman, trustProxy, clientAddress, subjectPrefix } = options
+  if (verifyHuman !== undefined && typeof verifyHuman !== 'function') {
+    throw new Error('Contact tiles: `verifyHuman` must be a function.')
+  }
+  if (trustProxy !== undefined && trustProxy !== false && trustProxy !== 'x-real-ip' && trustProxy !== 'x-forwarded-for') {
+    throw new Error('Contact tiles: `trustProxy` must be false, "x-real-ip" or "x-forwarded-for".')
+  }
+  if (clientAddress !== undefined && typeof clientAddress !== 'function') {
+    throw new Error('Contact tiles: `clientAddress` must be a function.')
+  }
+  if (subjectPrefix !== undefined && (typeof subjectPrefix !== 'string' || /[\p{Cc}\u2028\u2029]/u.test(subjectPrefix))) {
+    throw new Error('Contact tiles: `subjectPrefix` must be a string without control characters or line breaks.')
+  }
+  const rateLimit = typeof rl === 'function' ? rl
+    : rl ? storeLimiter(rl.store, limits, windowMs)
+    : memoryLimiter(limits, windowMs, Date.now, maxKeys)
   return {
     topics,
     tiles,
-    subjectPrefix: options.subjectPrefix ?? '[Contact]',
+    subjectPrefix: subjectPrefix ?? '[Contact]',
     path,
     redirectTo,
     honeypotField: options.honeypotField ?? 'website',
     limits,
     windowMs,
-    rateLimit: typeof rl === 'function' ? rl : (kind, key) => builtin(kind, key),
-    clientAddress: options.clientAddress ?? clientAddressFrom(options.trustProxy ?? false),
+    rateLimit,
+    clientAddress: clientAddress ?? clientAddressFrom(trustProxy ?? false),
     verifyTimeoutMs,
     maxMessage,
-    verifyHuman: options.verifyHuman,
+    verifyHuman,
     humanTokenField: options.humanTokenField ?? 'humanToken',
   }
 }

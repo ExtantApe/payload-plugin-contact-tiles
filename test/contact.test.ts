@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto'
 import type { Config, PayloadRequest } from 'payload'
 import { describe, expect, it, vi } from 'vitest'
 
-import { contactEndpoints, contactTilesPlugin, memoryLimiter, publicConfig, resultAnchor, searchTopics, toPublic, type ContactPluginOptions } from '../src/index.js'
+import { contactEndpoints, contactTilesPlugin, memoryLimiter, publicConfig, resolveOptions, resultAnchor, searchTopics, toPublic, type ContactPluginOptions } from '../src/index.js'
 import { MAX_QUERY, MAX_WORDS } from '../src/topics.js'
 import { good, make, topics } from './helpers.js'
 
@@ -96,23 +96,35 @@ describe('validation', () => {
 
 describe('header injection', () => {
   const evil = ['A\r\nBcc: x@example.net', 'A\nBcc: x@example.net', 'A\rBcc: x@example.net', 'A B', 'A\0B']
-  it.each(evil)('refuses a line break in the name (%j)', async (name) => {
+  it.each(evil)('refuses a line break or NUL in the name (%j)', async (name) => {
     const { call, sent } = make()
     expect((await call({ ...good, name })).status).toBe(400)
     expect(sent).toHaveLength(0)
   })
-  it.each(evil)('refuses a line break in the email (%j)', async (tail) => {
+  it.each(evil)('refuses a line break or NUL in the email (%j)', async (tail) => {
     const { call, sent } = make()
     expect((await call({ ...good, email: `made.up@example.org${tail}` })).status).toBe(400)
     expect(sent).toHaveLength(0)
   })
   describe.each(['name', 'email'] as const)('%s', (field) => {
-    it.each(['\n', '\r', '\u2028', '\u2029', '\0'])('refuses separator %j at both edges of the raw value', async (separator) => {
+    it.each(['\n', '\r', '\u2028', '\u2029', '\0', '\uFEFF'])('refuses line separator, NUL or BOM %j at both edges of the raw value', async (separator) => {
       for (const value of [separator + good[field], good[field] + separator]) {
         const { call, sent } = make()
         expect((await call({ ...good, [field]: value })).status, JSON.stringify(value)).toBe(400)
         expect(sent).toHaveLength(0)
       }
+    })
+
+    it.each([
+      '\u0001', '\u001B', '\u007F', '\u0085', '\u200B', '\u202E',
+      '\u2060', '\u2066', '\uFEFF', '\t', '\f', '\v',
+    ])('refuses control or invisible character %j inside the value', async (character) => {
+      const { call, sent } = make()
+      const value = good[field].slice(0, 2) + character + good[field].slice(2)
+      const res = await call({ ...good, [field]: value })
+      expect(res.status).toBe(400)
+      expect(await res.json()).toEqual({ error: { code: 'invalid', message: 'Name and email can’t contain line breaks.' } })
+      expect(sent).toHaveLength(0)
     })
   })
 
@@ -120,6 +132,21 @@ describe('header injection', () => {
     const { call, sent } = make()
     expect((await call({ ...good, name: '  Made Up  ', email: '  made.up@example.org  ' })).status).toBe(200)
     expect(sent[0]!.replyTo).toBe('Made Up <made.up@example.org>')
+  })
+
+  it.each(['\t', '\f', '\v', '\u00A0'])('trims email edge whitespace %j', async (space) => {
+    const { call, sent } = make()
+    expect((await call({ ...good, email: space + good.email + space })).status).toBe(200)
+    expect(sent[0]!.replyTo).toBe(good.name + ' <' + good.email + '>')
+  })
+
+  it.each(['Zoë Müller', 'José'])('keeps accented name %s in both mail headers', async (name) => {
+    const { call, sent } = make()
+    expect((await call({ ...good, name })).status).toBe(200)
+    expect(sent[0]).toMatchObject({
+      replyTo: name + ' <' + good.email + '>',
+      subject: '[Contact] Order question: ' + name,
+    })
   })
 
   it('keeps angle brackets and quotes in a name out of the reply-to', async () => {
@@ -336,11 +363,37 @@ describe('configuration', () => {
   it.each([
     'orders @example.com', 'orders\u0001@example.com', '@example.com', 'orders@', 'orders@@example.com',
     'orders@example', '.orders@example.com', 'or..ders@example.com', 'orders@ex/ample.com',
-    'orders@example..com', 'orders@-example.com', 'orders@example.com.',
+    'orders@example..com', ['orders', '-example.com'].join('@'), 'orders@example.com.',
   ])(
     'refuses an invalid topic recipient %j at start-up',
     (to) => expect(() => make({ topics: [{ ...topics[0]!, to }] })).toThrow('email address'),
   )
+
+  it.each([
+    ['verifyHuman', null], ['verifyHuman', true],
+    ['rateLimit', null], ['rateLimit', true], ['rateLimit', 'shared'], ['rateLimit', []],
+    ['rateLimit', {}], ['rateLimit', { hit: () => ({ count: 1 }) }],
+    ['rateLimit', { store: null }], ['rateLimit', { store: { hit: true } }],
+    ['trustProxy', true], ['trustProxy', null], ['trustProxy', 'forwarded'],
+    ['clientAddress', null], ['clientAddress', 'x-real-ip'],
+    ['subjectPrefix', null], ['subjectPrefix', 7], ['subjectPrefix', 'Contact\0'],
+    ['subjectPrefix', 'Contact\t'], ['subjectPrefix', 'Contact\u0085'], ['subjectPrefix', 'Contact\u2028'],
+  ])('refuses invalid %s option %j at start-up', (option, value) => {
+    expect(() => make({ [option]: value })).toThrow(new RegExp('^Contact tiles: .' + option + '.'))
+  })
+
+  it('starts with the documented callback, store, proxy and subject options', () => {
+    const verifyHuman = async () => true
+    const clientAddress = () => null
+    const rateLimit = async () => true
+    const store = { hit: async () => ({ count: 1 }) }
+    for (const trustProxy of [false, 'x-real-ip', 'x-forwarded-for'] as const) {
+      for (const limiter of [undefined, rateLimit, { store }]) {
+        expect(() => resolveOptions({ topics, verifyHuman, clientAddress, rateLimit: limiter, trustProxy, subjectPrefix: 'Help desk' })).not.toThrow()
+      }
+    }
+    expect(() => resolveOptions({ topics })).not.toThrow()
+  })
 
   it('accepts custom site paths and a plain topic recipient', async () => {
     const { o, call, sent } = make({ path: '/help/contact', redirectTo: '/help?lang=en#details', topics: [{ ...topics[0]!, to: 'orders+web@example.com' }] })
@@ -428,7 +481,7 @@ describe('search', () => {
 })
 
 describe('redirect anchor', () => {
-  it('ends every no-JS redirect with the result anchor, and JSON replies have none', async () => {
+  it('adds the result anchor to default no-JS redirects', async () => {
     const { call } = make()
     expect((await call(good, { form: true })).headers.get('location')).toMatch(/#contact-result$/)
     expect((await call({ ...good, topic: 'nope' }, { form: true })).headers.get('location')).toBe('/contact?error=unknownTopic#contact-result')
@@ -565,6 +618,42 @@ describe('review fixes', () => {
     expect((await m.call(good)).status).toBe(429)
     expect(keys.every((k) => /^(address|email):[0-9a-f]{64}$/.test(k))).toBe(true)
   })
+  it('rateLimit.store: a store that never answers refuses after five seconds', async () => {
+    vi.useFakeTimers()
+    try {
+      const hit = vi.fn(() => new Promise<{ count: number }>(() => {}))
+      const { call, sent } = make({ rateLimit: { store: { hit } } })
+      const done = vi.fn()
+      const pending = call(good).then((response) => {
+        done()
+        return response
+      })
+      await vi.advanceTimersByTimeAsync(4999)
+      expect(hit).toHaveBeenCalledOnce()
+      expect(done).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(done).toHaveBeenCalledOnce()
+      const res = await pending
+      expect(res.status).toBe(503)
+      expect(await res.json()).toMatchObject({ error: { code: 'unavailable' } })
+      expect(sent).toHaveLength(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rateLimit.store: clears the timer when the store answers', async () => {
+    vi.useFakeTimers()
+    try {
+      const { call, sent } = make({ rateLimit: { store: { hit: async () => ({ count: 1 }) } } })
+      expect((await call(good)).status).toBe(200)
+      expect(sent).toHaveLength(1)
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it.each([-1, 0, 0.5, 1.5, NaN, Infinity])('rateLimit.store: refuses an invalid count %s', async (count) => {
     const { call, sent } = make({ rateLimit: { store: { hit: () => ({ count }) } } })
     expect((await call(good)).status).toBe(429)
@@ -695,7 +784,8 @@ describe('request guard boundaries', () => {
   })
 
   it('refuses a null character in the configured subject before sending', async () => {
-    const { call, sent } = make({ subjectPrefix: 'Contact\0' })
+    const { call, sent, o } = make()
+    o.subjectPrefix = 'Contact\0'
     const res = await call(good)
     expect(res.status).toBe(500)
     expect(await res.json()).toMatchObject({ error: { code: 'error' } })

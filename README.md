@@ -2,7 +2,7 @@
 
 Contact tiles for Payload: a routed contact page with a search box that autocompletes topics and synonyms, quick tiles, and one short form. The server emails the topic's group address, with the sender as reply-to, and never sends an address to the browser.
 
-**Status:** 0.2.0, on npm. 124 tests pass: the server flow with a stubbed email adapter and made-up addresses (routing, refusals, rate limits that fail closed, header injection, the honeypot, the optional human check hook) and the React component in jsdom (combobox keys and ARIA attributes, tiles, the form, and the server-rendered no-JS markup). Nothing has run on a real site, no real email has been sent, and the component hasn't been checked with a real screen reader, in a phone browser, or with a contrast tool. The CSS colors are chosen to meet WCAG AA but that hasn't been measured.
+**Status:** 0.2.0, on npm. Tests cover the server flow with a stubbed email adapter and made-up addresses (routing, refusals, rate limits that fail closed, header injection, the honeypot, the optional human check hook) and the React component in jsdom (combobox keys and ARIA attributes, tiles, the form, and the server-rendered no-JS markup). Nothing has run on a real site, no real email has been sent, and the component hasn't been checked with a real screen reader, in a phone browser, or with a contrast tool. The CSS colors are chosen to meet WCAG AA but that hasn't been measured.
 
 ## What it does
 
@@ -10,7 +10,7 @@ Contact tiles for Payload: a routed contact page with a search box that autocomp
 - **Quick tiles.** Large buttons for the common reasons. You choose which, and in what order.
 - **One short form.** Name, email, message, topic. The server checks it and emails the topic's group address. The reply-to is the sender, so replying goes to them.
 - **Routes live on the server.** The browser sends a topic id and nothing else decides where mail goes. An unknown id is refused. Group addresses are never in the page, the topics endpoint, or an error message.
-- **Nothing stored.** No collection, no copy of the message. The email is the only record, in the group's inbox. Your server logs may still show an email adapter's error, which can include the visitor's address.
+- **Nothing stored.** No collection, no copy of the message. The email is the only record, in the group's inbox. When the email adapter fails, the plugin logs only the error’s class name and a fixed message.
 
 ## On its own, and with others
 
@@ -77,7 +77,7 @@ export default async function Page({ searchParams }) {
 
 ## Without JavaScript
 
-Rendered on the server, the topic is a plain select, the tiles are links that reload the page with `?topic=`, and the form posts to the endpoint. The endpoint answers a form post with a redirect to `redirectTo` (default `/contact`) plus `?sent=1` or `?error=<code>`. The redirect ends with `#contact-result`, the id of the message, so a phone lands on it instead of showing the tiles. With JavaScript, focus moves to the message after a send. Once the script runs, the select becomes the search box and the tiles become buttons.
+Rendered on the server, the topic is a plain select, the tiles are links that reload the page with `?topic=`, and the form posts to the endpoint. The endpoint answers a form post with a redirect to `redirectTo` (default `/contact`) plus `?sent=1` or `?error=<code>`. The redirect ends with `#contact-result`, the id of the message, unless `redirectTo` already carries a fragment. The existing fragment is kept. With JavaScript, focus moves to the message after a send. Once the script runs, the select becomes the search box and the tiles become buttons.
 
 ## Options
 
@@ -91,7 +91,7 @@ Rendered on the server, the topic is a plain select, the tiles are links that re
 | `honeypotField` | `website` | Hidden field a person never fills. |
 | `limits` | 5 per address, 3 per email | Attempts per window. |
 | `windowMinutes` | 60 | The window. |
-| `rateLimit` | built in, in memory | Your own limiter (`(kind, key, req) => boolean`, only `true` allows), or `{ store }` with `hit(key, windowMs) => { count }` backed by Redis or your database. A store that throws refuses the send. |
+| `rateLimit` | built in, in memory | Your own limiter (`(kind, key, req) => boolean`, only `true` allows), or `{ store }` with `hit(key, windowMs) => { count }` backed by Redis or your database. A store that throws or takes longer than five seconds makes the request fail with 503. |
 | `trustProxy` | `false` | `'x-forwarded-for'` (last entry counts) or `'x-real-ip'`, only if your host puts the app behind a proxy that sets that header. With `false` no header is trusted. |
 | `clientAddress` | from `trustProxy` | Your own function for which address counts. Overrides `trustProxy`. |
 | `verifyTimeoutMs` | 10000 | The human check refuses if it takes longer. Tokens over 2048 characters refuse. |
@@ -106,7 +106,7 @@ Rendered on the server, the topic is a plain select, the tiles are links that re
 - **Rate limits** count per address and per email. Every request counts against its address, bots included, before the body is read. The built-in limiter counts in memory, **per server process**, so on several servers or serverless hosting each instance counts on its own; pass `rateLimit: { store }` backed by something shared. It keeps only hashed keys and at most `maxKeys` of them. By default no header is trusted for the address, so a visitor can't pick their own, and all visitors share one count. Set `trustProxy` to the header your proxy sets, or pass `clientAddress`. A request with no address shares the same one count, which fails closed.
 - **Body size.** Bodies over 64 KB are refused, and multipart uploads too.
 - **Honeypot.** A filled hidden field gets the normal success answer and no email.
-- **Header injection.** Line breaks, carriage returns, and the Unicode line separators in the name or email are refused. Quotes and angle brackets are dropped from the name before it goes into a header. The message is body text only.
+- **Header injection.** Line breaks, other control characters and invisible Unicode direction or spacing characters in the name or email are refused before trimming. Ordinary surrounding whitespace is trimmed. Tabs, form feeds and vertical tabs are trimmed at the edges of the email and refused inside it. Nonbreaking spaces are also trimmed at the edges. Quotes and angle brackets are dropped from the name before it goes into a header. The message is body text only.
 - **Human check (optional).** Set `verifyHuman` to verify a Turnstile or similar token on the server. A false, a throw or any answer other than exactly `true` refuses with a plain message that gives no reason. Show the widget with the component's `humanCheck` prop; its token field goes in the post, and the no-JS form post forwards it too. Without the hook nothing changes.
 - **Limits of the checks.** The email check only catches obvious typos and can't tell whether an address exists. Nothing here stops a determined person with many addresses; for a busy public site set `verifyHuman`.
 

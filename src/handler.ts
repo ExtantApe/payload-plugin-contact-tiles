@@ -13,6 +13,8 @@ export class ContactError extends Error {
 }
 
 const CRLF = /[\r\n\u2028\u2029\0]/
+const unsafeHeaderCharacters = /[\u0000-\u0008\u000A\u000D-\u001F\u007F-\u009F\u200B-\u200F\u2028-\u202E\u2060-\u2064\u2066-\u2069\uFEFF]/u
+const emailEdgeWhitespaceControls = /[\t\f\v]/
 export const EMAIL = /^[^\s@<>(),;:\\"[\]]+@[^\s@<>(),;:\\"[\]]+\.[^\s@<>(),;:\\"[\]]{2,}$/
 
 export const errorConstructorName = (error: unknown): string => {
@@ -48,7 +50,7 @@ const displayName = (name: string) => name.replace(/["\\<>,;]/g, '').replace(/\s
 export type Sent = { ok: true; delivered: boolean }
 
 /**
- * The whole flow, in this order: count the address, honeypot, validate (refusing line breaks), count the email,
+ * The whole flow, in this order: count the address, honeypot, validate the fields, count the email,
  * look the topic up by id, send. A limiter that breaks refuses. Nothing is stored.
  */
 export async function submitContact(o: ResolvedContact, req: PayloadRequest, input: Record<string, unknown> | (() => Promise<Record<string, unknown>>)): Promise<Sent> {
@@ -97,9 +99,14 @@ export async function submitContact(o: ResolvedContact, req: PayloadRequest, inp
 
   const rawName = text(raw.name)
   const rawEmail = text(raw.email)
-  if (CRLF.test(rawName) || CRLF.test(rawEmail)) throw new ContactError('invalid', 'Name and email can’t contain line breaks.', 400)
+  const headerError = () => new ContactError('invalid', 'Name and email can’t contain line breaks.', 400)
+  if (unsafeHeaderCharacters.test(rawName) || unsafeHeaderCharacters.test(rawEmail) || emailEdgeWhitespaceControls.test(rawName)) {
+    throw headerError()
+  }
   const name = rawName.trim()
   const email = rawEmail.trim()
+  // Tabs, form feeds and vertical tabs are allowed only at the edges of the email.
+  if (emailEdgeWhitespaceControls.test(email)) throw headerError()
   const message = text(raw.message).trim()
   const topicId = text(raw.topic).trim()
   if (!name || name.length > 100) throw new ContactError('invalid', 'Please give your name (up to 100 characters).', 400)

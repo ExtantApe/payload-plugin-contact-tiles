@@ -2,6 +2,8 @@ import { createHash } from 'node:crypto'
 
 import type { RateKind, RateStore } from './types.js'
 
+const STORE_TIMEOUT_MS = 5000
+
 /**
  * A small in-memory limiter: at most `limits[kind]` attempts per key in the window. Keys are hashed, so addresses
  * and emails aren't kept as text. It counts per process; on several servers or serverless, pass `rateLimit`.
@@ -37,7 +39,15 @@ export function memoryLimiter(limits: Record<RateKind, number>, windowMs: number
 export function storeLimiter(store: RateStore, limits: Record<RateKind, number>, windowMs: number) {
   return async (kind: RateKind, key: string): Promise<boolean> => {
     const id = `${kind}:${createHash('sha256').update(key.toLowerCase()).digest('hex')}`
-    const { count } = await store.hit(id, windowMs)
-    return Number.isSafeInteger(count) && count > 0 && count <= limits[kind]
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('the rate limit store timed out')), STORE_TIMEOUT_MS)
+    })
+    try {
+      const { count } = await Promise.race([store.hit(id, windowMs), timeout])
+      return Number.isSafeInteger(count) && count > 0 && count <= limits[kind]
+    } finally {
+      clearTimeout(timer)
+    }
   }
 }
